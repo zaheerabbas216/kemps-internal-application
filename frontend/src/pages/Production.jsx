@@ -9,174 +9,53 @@ import { useAuth } from '../context/AuthContext';
 import { useSSE } from '../context/SSEContext';
 
 
-const SearchableRawMaterialDropdown = ({ selectedId, onChange, rawMaterials, ledgerStocks = {} }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [collapsedCategories, setCollapsedCategories] = useState({});
-  const dropdownRef = useRef(null);
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const selectedMaterial = rawMaterials.find(m => m.id === parseInt(selectedId, 10));
-
-  // Filter raw materials based on search term
-  const filteredMaterials = rawMaterials.filter(m => {
-    const search = searchTerm.toLowerCase().trim();
-    if (!search) return true;
-    return (
-      m.sub_product_name.toLowerCase().includes(search) ||
-      m.category_name.toLowerCase().includes(search)
-    );
-  });
-
-  // Group raw materials by category
-  const groups = {};
-  filteredMaterials.forEach(m => {
-    const cat = m.category_name || 'Others';
-    if (!groups[cat]) {
-      groups[cat] = [];
-    }
-    groups[cat].push(m);
-  });
-
-  // Sort groups alphabetically by category name
-  const sortedCategories = Object.keys(groups).sort();
-
-  // Sort materials alphabetically by sub_product_name within each category
-  sortedCategories.forEach(cat => {
-    groups[cat].sort((a, b) => a.sub_product_name.localeCompare(b.sub_product_name));
-  });
-
-  const toggleCategory = (cat) => {
-    setCollapsedCategories(prev => ({
-      ...prev,
-      [cat]: !prev[cat]
-    }));
-  };
-
-  const getStockString = (m) => {
-    const key = `${m.id}-${m.unit}`;
-    const stock = ledgerStocks[key];
-    if (stock === undefined || stock === null) return 'Stock: —';
-    return `Stock: ${parseFloat(stock.toFixed(2)).toLocaleString('en-IN')} ${m.unit}`;
-  };
-
-  const getCategoryEmoji = (categoryName) => {
-    const name = String(categoryName || '').toLowerCase();
-    if (name.includes('preform')) return '🫙';
-    if (name.includes('label')) return '🏷️';
-    if (name.includes('box')) return '📦';
-    if (name.includes('shrink roll')) return '🌀';
-    if (name.includes('handle')) return '💛';
-    if (name.includes('cap')) return '🧢';
-    if (name.includes('bottle')) return '🍼';
-    return '📁';
-  };
-
-  return (
-    <div className="relative w-full" ref={dropdownRef}>
-      {/* Trigger button */}
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all outline-none text-sm font-medium flex items-center justify-between shadow-sm"
-      >
-        <span className="truncate">
-          {selectedMaterial ? (
-            `${selectedMaterial.sub_product_name} (${selectedMaterial.category_name}) — ${getStockString(selectedMaterial)}`
-          ) : (
-            <span className="text-slate-400">Select Material</span>
-          )}
-        </span>
-        <span className="text-slate-450 text-xs">{isOpen ? '▲' : '▼'}</span>
-      </button>
-
-      {/* Dropdown panel */}
-      {isOpen && (
-        <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl z-[9999] overflow-hidden flex flex-col max-h-[350px]">
-          {/* Search box */}
-          <div className="p-2 border-b border-slate-100 bg-slate-50/50">
-            <SearchInput
-              size="sm"
-              placeholder="Search by material or category..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              autoFocus
-            />
-          </div>
-
-          {/* List area */}
-          <div className="overflow-y-auto flex-1 p-2 space-y-3">
-            {sortedCategories.length === 0 ? (
-              <div className="py-6 text-center text-slate-400 text-xs italic">
-                No materials found matching "{searchTerm}"
-              </div>
-            ) : (
-              sortedCategories.map(cat => {
-                const items = groups[cat];
-                const isCollapsed = !!collapsedCategories[cat];
-                return (
-                  <div key={cat} className="space-y-1">
-                    {/* Category Header */}
-                    <button
-                      type="button"
-                      onClick={() => toggleCategory(cat)}
-                      className="w-full flex items-center justify-between px-2.5 py-1 text-left text-xs font-black text-slate-500 uppercase tracking-wider hover:bg-slate-100 rounded-lg transition-colors"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <span>{getCategoryEmoji(cat)}</span> {cat} ({items.length} {items.length === 1 ? 'Item' : 'Items'})
-                      </span>
-                      <span>{isCollapsed ? '▼' : '▲'}</span>
-                    </button>
-
-                    {/* Category Items */}
-                    {!isCollapsed && (
-                      <div className="space-y-0.5 pl-2">
-                        {items.map(m => {
-                          const isSelected = m.id === parseInt(selectedId, 10);
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() => {
-                                onChange(m.id);
-                                setIsOpen(false);
-                              }}
-                              className={`w-full text-left px-3 py-2 text-sm rounded-xl transition-all flex justify-between items-center ${
-                                isSelected
-                                  ? 'bg-primary/10 text-primary font-bold shadow-sm'
-                                  : 'text-slate-750 hover:bg-slate-50'
-                              }`}
-                            >
-                              <span className="truncate pr-4">
-                                {m.sub_product_name} ({m.unit})
-                              </span>
-                              <span className={`text-xs ${isSelected ? 'text-primary' : 'text-slate-450'} font-semibold shrink-0`}>
-                                {getStockString(m)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+// Helper to match a raw material by category to the selected finished product
+const findMaterialByCategory = (catName, selectedProduct, rawMaterialsList) => {
+  if (!catName || !rawMaterialsList || rawMaterialsList.length === 0) return null;
+  const targetCat = catName.toLowerCase().trim();
+  const catMaterials = rawMaterialsList.filter(
+    m => String(m.category_name || '').toLowerCase().trim() === targetCat
   );
+  if (catMaterials.length === 0) return null;
+
+  if (selectedProduct?.name) {
+    const prodName = selectedProduct.name.toLowerCase().trim();
+    // 1. Try exact match
+    const exact = catMaterials.find(m => m.sub_product_name.toLowerCase().trim() === prodName);
+    if (exact) return exact;
+
+    // 2. Try partial match
+    const partial = catMaterials.find(m => 
+      prodName.includes(m.sub_product_name.toLowerCase().trim()) ||
+      m.sub_product_name.toLowerCase().trim().includes(prodName)
+    );
+    if (partial) return partial;
+
+    // 3. Match volume (e.g. 1L, 500ml, 2L, 250ml, 300ml, 200ml, 600ml)
+    const volMatch = prodName.match(/(\d+\s*(?:ml|l|ltr))/i);
+    if (volMatch) {
+      const vol = volMatch[1].replace(/\s+/g, '').toLowerCase();
+      const byVol = catMaterials.find(m => m.sub_product_name.toLowerCase().replace(/\s+/g, '').includes(vol));
+      if (byVol) return byVol;
+    }
+
+    // 4. For caps, match color if in product name (e.g. pink, green)
+    if (targetCat === 'caps') {
+      if (prodName.includes('pink')) {
+        const pinkCap = catMaterials.find(m => m.sub_product_name.toLowerCase().includes('pink'));
+        if (pinkCap) return pinkCap;
+      }
+      if (prodName.includes('green')) {
+        const greenCap = catMaterials.find(m => m.sub_product_name.toLowerCase().includes('green'));
+        if (greenCap) return greenCap;
+      }
+      const defaultCap = catMaterials.find(m => m.sub_product_name.toLowerCase().includes('kemps white')) || catMaterials[0];
+      if (defaultCap) return defaultCap;
+    }
+  }
+
+  // Fallback to first material in category
+  return catMaterials[0] || null;
 };
 
 
@@ -223,12 +102,18 @@ const Production = () => {
     mfgDate: '',
     expiryDate: '',
     startTime: '',
-    endTime: '',
-    inkQty: '0',
-    solventQty: '0'
+    endTime: ''
   });
-  const [materialsUsed, setMaterialsUsed] = useState([]); // Array of { id, rawMaterialId, quantity, wastage }
 
+  // 4 Fixed Material Rows: Bottles, Caps, Labels, Handles
+  const [fixedMaterials, setFixedMaterials] = useState({
+    bottles: { rawMaterialId: '', wastage: '' },
+    caps: { rawMaterialId: '', wastage: '' },
+    labels: { rawMaterialId: '', wastage: '' },
+    handles: { rawMaterialId: '', wastage: '' }
+  });
+
+  const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -308,9 +193,35 @@ const Production = () => {
     return `${yyyy}-${mm}-${dd}`;
   };
 
+  // Auto-resolve fixed materials when productId changes
+  const applyProductMaterials = (selectedProductId, currentFixed = {}) => {
+    if (!selectedProductId || rawMaterials.length === 0) return;
+    const prod = finishedProducts.find(p => p.id === parseInt(selectedProductId, 10));
+    if (!prod) return;
+
+    const bMat = findMaterialByCategory('bottles', prod, rawMaterials);
+    const cMat = findMaterialByCategory('caps', prod, rawMaterials);
+    const lMat = findMaterialByCategory('labels', prod, rawMaterials);
+    const is2L = prod.name.toLowerCase().includes('2l') || prod.name.toLowerCase().includes('2 l');
+    const hMat = is2L ? findMaterialByCategory('handles', prod, rawMaterials) : null;
+
+    setFixedMaterials(prev => ({
+      bottles: { ...prev.bottles, rawMaterialId: currentFixed.bottles?.rawMaterialId || bMat?.id || prev.bottles.rawMaterialId },
+      caps: { ...prev.caps, rawMaterialId: currentFixed.caps?.rawMaterialId || cMat?.id || prev.caps.rawMaterialId },
+      labels: { ...prev.labels, rawMaterialId: currentFixed.labels?.rawMaterialId || lMat?.id || prev.labels.rawMaterialId },
+      handles: { ...prev.handles, rawMaterialId: currentFixed.handles?.rawMaterialId !== undefined ? currentFixed.handles.rawMaterialId : (hMat ? hMat.id : '') }
+    }));
+  };
+
+  const handleProductSelect = (selectedProductId) => {
+    setBatchInfo(prev => ({ ...prev, productId: selectedProductId }));
+    applyProductMaterials(selectedProductId);
+  };
+
   const handleOpenAdd = () => {
     setFormError('');
     setFormSuccess('');
+    setFieldErrors({});
     setEditingBatchId(null);
 
     // Get today formatted
@@ -331,17 +242,21 @@ const Production = () => {
       mfgDate: todayFormatted,
       expiryDate: calculateExpiryDate(todayFormatted),
       startTime: '',
-      endTime: '',
-      inkQty: '0',
-      solventQty: '0'
+      endTime: ''
     });
-    setMaterialsUsed([]);
+    setFixedMaterials({
+      bottles: { rawMaterialId: '', wastage: '' },
+      caps: { rawMaterialId: '', wastage: '' },
+      labels: { rawMaterialId: '', wastage: '' },
+      handles: { rawMaterialId: '', wastage: '' }
+    });
     setIsFormOpen(true);
   };
 
   const handleOpenEdit = async (batch) => {
     setFormError('');
     setFormSuccess('');
+    setFieldErrors({});
     setEditingBatchId(batch.id);
 
     try {
@@ -357,21 +272,41 @@ const Production = () => {
           mfgDate: b.mfg_date,
           expiryDate: b.expiry_date,
           startTime: b.start_time || '',
-          endTime: b.end_time || '',
-          inkQty: b.ink_qty,
-          solventQty: b.solvent_qty
+          endTime: b.end_time || ''
         });
 
-        // Load materials
-        const items = res.data.materials.map(m => ({
-          id: Math.random().toString(36).substr(2, 9),
-          rawMaterialId: m.raw_material_id,
-          quantity: m.quantity,
-          wastage: m.wastage,
-          category_name: m.category_name,
-          unit: m.unit
-        }));
-        setMaterialsUsed(items);
+        // Pre-fill fixed materials from saved data
+        const mats = res.data.materials || [];
+        const bItem = mats.find(m => (m.category_name || '').toLowerCase().trim() === 'bottles');
+        const cItem = mats.find(m => (m.category_name || '').toLowerCase().trim() === 'caps');
+        const lItem = mats.find(m => (m.category_name || '').toLowerCase().trim() === 'labels');
+        const hItem = mats.find(m => (m.category_name || '').toLowerCase().trim() === 'handles');
+
+        const prod = finishedProducts.find(p => p.id === parseInt(b.finished_product_id, 10));
+        const defB = bItem?.raw_material_id || (findMaterialByCategory('bottles', prod, rawMaterials)?.id || '');
+        const defC = cItem?.raw_material_id || (findMaterialByCategory('caps', prod, rawMaterials)?.id || '');
+        const defL = lItem?.raw_material_id || (findMaterialByCategory('labels', prod, rawMaterials)?.id || '');
+        const defH = hItem?.raw_material_id || '';
+
+        setFixedMaterials({
+          bottles: {
+            rawMaterialId: defB,
+            wastage: bItem && bItem.wastage !== null && bItem.wastage !== undefined ? String(Math.round(bItem.wastage)) : ''
+          },
+          caps: {
+            rawMaterialId: defC,
+            wastage: cItem && cItem.wastage !== null && cItem.wastage !== undefined ? String(Math.round(cItem.wastage)) : ''
+          },
+          labels: {
+            rawMaterialId: defL,
+            wastage: lItem && lItem.wastage !== null && lItem.wastage !== undefined ? String(Math.round(lItem.wastage)) : ''
+          },
+          handles: {
+            rawMaterialId: defH,
+            wastage: hItem && hItem.wastage !== null && hItem.wastage !== undefined ? String(Math.round(hItem.wastage)) : ''
+          }
+        });
+
         setIsFormOpen(true);
       } else {
         alert(res.data.error || 'Failed to fetch batch data.');
@@ -398,64 +333,38 @@ const Production = () => {
     });
   };
 
-  const handleAddMaterialRow = () => {
-    const newRow = {
-      id: Math.random().toString(36).substr(2, 9),
-      rawMaterialId: '',
-      quantity: '0',
-      wastage: '0',
-      category_name: '',
-      unit: ''
-    };
-    setMaterialsUsed(prev => [...prev, newRow]);
-  };
-
-  const handleRemoveMaterialRow = (rowId) => {
-    setMaterialsUsed(prev => prev.filter(m => m.id !== rowId));
-  };
-
-  const handleMaterialRowChange = (rowId, e) => {
-    const { name, value } = e.target;
-    setMaterialsUsed(prev =>
-      prev.map(row => {
-        if (row.id === rowId) {
-          const updatedRow = { ...row, [name]: value };
-          if (name === 'rawMaterialId') {
-            const selected = rawMaterials.find(m => m.id === parseInt(value, 10));
-            if (selected) {
-              updatedRow.category_name = selected.category_name || '';
-              updatedRow.unit = selected.unit || '';
-            } else {
-              updatedRow.category_name = '';
-              updatedRow.unit = '';
-            }
-          }
-          return updatedRow;
-        }
-        return row;
-      })
-    );
-  };
-
-  const isAutoCalculatedCategory = (catName) => {
-    if (!catName) return false;
-    const cat = catName.toLowerCase().trim();
-    return cat === 'caps' || cat === 'labels' || cat === 'bottles' || cat === 'handles';
-  };
-
-  const getRowQuantity = (row) => {
-    if (isAutoCalculatedCategory(row.category_name)) {
-      const boxes = parseInt(batchInfo.productionBoxes, 10) || 0;
-      const perBox = parseInt(batchInfo.bottlesPerBox, 10) || 0;
-      return boxes * perBox;
+  const handleWastageChange = (materialKey, val) => {
+    if (fieldErrors[`${materialKey}Wastage`]) {
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        delete next[`${materialKey}Wastage`];
+        return next;
+      });
     }
-    return parseFloat(row.quantity) || 0;
+    setFixedMaterials(prev => ({
+      ...prev,
+      [materialKey]: {
+        ...prev[materialKey],
+        wastage: val
+      }
+    }));
+  };
+
+  const handleMaterialSelect = (materialKey, rawMaterialId) => {
+    setFixedMaterials(prev => ({
+      ...prev,
+      [materialKey]: {
+        ...prev[materialKey],
+        rawMaterialId: rawMaterialId ? parseInt(rawMaterialId, 10) : ''
+      }
+    }));
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
     setFormError('');
     setFormSuccess('');
+    const newFieldErrors = {};
 
     const { productionDate, productId, productionBoxes, bottlesPerBox, mfgDate, expiryDate } = batchInfo;
 
@@ -466,19 +375,65 @@ const Production = () => {
     if (!mfgDate) return setFormError('MFG Date is required.');
     if (!expiryDate) return setFormError('Expiry Date is required.');
 
+    // Bottles, Caps, Labels wastage: required. Show red error message and block form submit if empty. 0 is valid.
+    const isBottlesEmpty = fixedMaterials.bottles.wastage === '' || fixedMaterials.bottles.wastage === null || fixedMaterials.bottles.wastage === undefined;
+    const isCapsEmpty = fixedMaterials.caps.wastage === '' || fixedMaterials.caps.wastage === null || fixedMaterials.caps.wastage === undefined;
+    const isLabelsEmpty = fixedMaterials.labels.wastage === '' || fixedMaterials.labels.wastage === null || fixedMaterials.labels.wastage === undefined;
+
+    if (isBottlesEmpty) newFieldErrors.bottlesWastage = 'Bottles wastage is required';
+    if (isCapsEmpty) newFieldErrors.capsWastage = 'Caps wastage is required';
+    if (isLabelsEmpty) newFieldErrors.labelsWastage = 'Labels wastage is required';
+
+    if (Object.keys(newFieldErrors).length > 0) {
+      setFieldErrors(newFieldErrors);
+      const firstError = Object.values(newFieldErrors)[0];
+      setFormError(firstError);
+      return;
+    }
+
+    if (!fixedMaterials.bottles.rawMaterialId) {
+      return setFormError('Please select a valid raw material for Bottles.');
+    }
+    if (!fixedMaterials.caps.rawMaterialId) {
+      return setFormError('Please select a valid raw material for Caps.');
+    }
+    if (!fixedMaterials.labels.rawMaterialId) {
+      return setFormError('Please select a valid raw material for Labels.');
+    }
+
+    const boxes = parseInt(productionBoxes, 10) || 0;
+    const perBox = parseInt(bottlesPerBox, 10) || 0;
+    const computedTotalQty = boxes * perBox;
+
     // Build payload materialsUsed
-    const materialsPayload = [];
-    for (const row of materialsUsed) {
-      if (!row.rawMaterialId) {
-        return setFormError('Please select a raw material for all rows or remove empty rows.');
+    const materialsPayload = [
+      {
+        rawMaterialId: parseInt(fixedMaterials.bottles.rawMaterialId, 10),
+        quantity: computedTotalQty,
+        wastage: parseInt(fixedMaterials.bottles.wastage, 10) || 0
+      },
+      {
+        rawMaterialId: parseInt(fixedMaterials.caps.rawMaterialId, 10),
+        quantity: computedTotalQty,
+        wastage: parseInt(fixedMaterials.caps.wastage, 10) || 0
+      },
+      {
+        rawMaterialId: parseInt(fixedMaterials.labels.rawMaterialId, 10),
+        quantity: computedTotalQty,
+        wastage: parseInt(fixedMaterials.labels.wastage, 10) || 0
       }
-      const qty = getRowQuantity(row);
-      const wastageVal = parseFloat(row.wastage) || 0;
-      
+    ];
+
+    // Handles: optional. If left empty, save as 0.
+    if (fixedMaterials.handles.rawMaterialId) {
+      const handlesWastageVal = (fixedMaterials.handles.wastage === '' || fixedMaterials.handles.wastage === null || fixedMaterials.handles.wastage === undefined)
+        ? 0
+        : (parseInt(fixedMaterials.handles.wastage, 10) || 0);
+
       materialsPayload.push({
-        rawMaterialId: parseInt(row.rawMaterialId, 10),
-        quantity: qty,
-        wastage: wastageVal
+        rawMaterialId: parseInt(fixedMaterials.handles.rawMaterialId, 10),
+        quantity: computedTotalQty,
+        wastage: handlesWastageVal
       });
     }
 
@@ -487,15 +442,13 @@ const Production = () => {
       const payload = {
         productionDate,
         productId: parseInt(productId, 10),
-        productionBoxes: parseInt(productionBoxes, 10),
-        bottlesPerBox: parseInt(bottlesPerBox, 10),
+        productionBoxes: boxes,
+        bottlesPerBox: perBox,
         batchNo: batchInfo.batchNo,
         mfgDate,
         expiryDate,
         startTime: batchInfo.startTime,
         endTime: batchInfo.endTime,
-        inkQty: parseFloat(batchInfo.inkQty) || 0,
-        solventQty: parseFloat(batchInfo.solventQty) || 0,
         materialsUsed: materialsPayload
       };
 
@@ -567,10 +520,15 @@ const Production = () => {
     }
     const date = new Date(dateStr);
     const dd = String(date.getDate()).padStart(2, '0');
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
     const yyyy = date.getFullYear();
     return `${dd}/${mm}/${yyyy}`;
   };
+
+  const bottlesMaterials = rawMaterials.filter(m => (m.category_name || '').toLowerCase().trim() === 'bottles');
+  const capsMaterials = rawMaterials.filter(m => (m.category_name || '').toLowerCase().trim() === 'caps');
+  const labelsMaterials = rawMaterials.filter(m => (m.category_name || '').toLowerCase().trim() === 'labels');
+  const handlesMaterials = rawMaterials.filter(m => (m.category_name || '').toLowerCase().trim() === 'handles');
+  const computedQty = (parseInt(batchInfo.productionBoxes, 10) || 0) * (parseInt(batchInfo.bottlesPerBox, 10) || 0);
 
   return (
     <>
@@ -579,7 +537,7 @@ const Production = () => {
           {/* Back button */}
           <div className="flex justify-start">
             <button 
-              type="button"
+              type="button" 
               onClick={handleCloseForm}
               className="px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
             >
@@ -628,7 +586,7 @@ const Production = () => {
                   <ProductSelectWithCode
                     products={finishedProducts}
                     value={batchInfo.productId}
-                    onChange={(val) => setBatchInfo(prev => ({ ...prev, productId: val }))}
+                    onChange={(val) => handleProductSelect(val)}
                     onNextFocus={() => {
                       const nextEl = document.getElementById('production-boxes-input');
                       if (nextEl) {
@@ -754,136 +712,230 @@ const Production = () => {
 
             {/* MATERIAL USAGE */}
             <div className="border border-slate-200/80 rounded-2xl bg-white p-5 space-y-4 shadow-sm">
-              <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
-                <div className="text-[11px] font-black text-slate-450 uppercase tracking-widest flex items-center gap-1.5">
-                  <span>📦</span> MATERIAL USAGE
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddMaterialRow}
-                  className="px-3.5 py-1.5 rounded-lg border border-primary/20 text-primary bg-primary/5 hover:bg-primary hover:text-white transition-all text-xs font-bold"
-                >
-                  + Add Raw Material Used
-                </button>
+              <div className="text-[11px] font-black text-slate-450 uppercase tracking-widest border-b border-slate-100 pb-2.5 flex items-center gap-1.5">
+                <span>📦</span> MATERIAL USAGE
               </div>
 
               <p className="text-[11px] font-semibold text-slate-450 italic">
-                Qty is auto-calculated from Boxes × Bottles per Box (only for Caps, Labels, Bottles, and Handles)
+                Qty is auto-calculated from Boxes × Bottles per Box. Enter wastage manually.
               </p>
 
-              {/* Dynamic Material Rows */}
-              <div className="space-y-3">
-                {materialsUsed.map((row, index) => {
-                  const isAuto = isAutoCalculatedCategory(row.category_name);
-                  const computedQty = getRowQuantity(row);
-
-                  return (
-                    <div key={row.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/40 border border-slate-100 p-4 rounded-2xl relative group">
-                      
-                      {/* Material Dropdown */}
-                      <div className="md:col-span-5 space-y-1.5">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                          Material #{index + 1}
-                        </label>
-                        <SearchableRawMaterialDropdown
-                          selectedId={row.rawMaterialId}
-                          onChange={(val) => handleMaterialRowChange(row.id, { target: { name: 'rawMaterialId', value: val } })}
-                          rawMaterials={rawMaterials}
-                          ledgerStocks={ledgerStocks}
-                        />
-                      </div>
-
-                      {/* Qty field */}
-                      <div className="md:col-span-3 space-y-1.5">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                          Qty {row.unit ? `(${row.unit})` : ''}
-                        </label>
-                        {isAuto ? (
-                          <input 
-                            type="text"
-                            value={`${computedQty} (Auto)`}
-                            readOnly
-                            className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 font-bold outline-none text-sm cursor-not-allowed"
-                          />
-                        ) : (
-                          <input 
-                            type="number"
-                            name="quantity"
-                            value={row.quantity}
-                            onChange={(e) => handleMaterialRowChange(row.id, e)}
-                            placeholder="Enter qty"
-                            className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all outline-none text-sm font-medium"
-                          />
-                        )}
-                      </div>
-
-                      {/* Wastage field */}
-                      <div className="md:col-span-3 space-y-1.5">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                          Wastage {row.unit ? `(${row.unit})` : ''}
-                        </label>
-                        <input 
-                          type="number"
-                          name="wastage"
-                          value={row.wastage}
-                          onChange={(e) => handleMaterialRowChange(row.id, e)}
-                          placeholder="Wastage"
-                          className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all outline-none text-sm font-medium"
-                        />
-                      </div>
-
-                      {/* Remove button */}
-                      <div className="md:col-span-1 flex justify-center pb-1">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveMaterialRow(row.id)}
-                          className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:border-red-200 hover:bg-red-50 hover:text-red-500 text-slate-450 transition-all flex items-center justify-center font-bold text-xs"
-                          title="Remove Material"
+              <div className="space-y-4 pt-1">
+                {/* 1. Bottles Row */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Bottles Qty */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center gap-2 min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider shrink-0">
+                        Bottles Qty (pcs) <span className="text-red-500">*</span>
+                      </label>
+                      {bottlesMaterials.length > 0 && (
+                        <select
+                          value={fixedMaterials.bottles.rawMaterialId || ''}
+                          onChange={(e) => handleMaterialSelect('bottles', e.target.value)}
+                          className="text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 outline-none min-w-[150px] max-w-[260px] truncate cursor-pointer transition-all shadow-xs focus:border-primary focus:ring-2 focus:ring-primary/20"
+                          title="Select bottle raw material"
                         >
-                          ✕
-                        </button>
-                      </div>
+                          {bottlesMaterials.map(m => (
+                            <option key={m.id} value={m.id}>{m.sub_product_name}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
-                  );
-                })}
-
-                {materialsUsed.length === 0 && (
-                  <div className="py-12 border border-dashed border-slate-200 rounded-2xl bg-slate-50/20 text-center text-slate-400 font-semibold text-xs">
-                    No materials added. Click "+ Add Raw Material Used" to dynamically add items.
+                    <input 
+                      type="text"
+                      value={computedQty}
+                      readOnly
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 outline-none text-sm font-semibold cursor-not-allowed"
+                    />
                   </div>
-                )}
-              </div>
 
-              {/* Ink & Solvent Manual Quantities */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-6 mt-4">
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
-                    Ink Qty
-                  </label>
-                  <input 
-                    type="number"
-                    step="0.01"
-                    name="inkQty"
-                    value={batchInfo.inkQty}
-                    onChange={handleInfoChange}
-                    placeholder="0.00"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all outline-none text-sm font-medium"
-                  />
+                  {/* Bottles Wastage */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
+                        Bottles Wastage (pcs) <span className="text-red-500">*</span>
+                      </label>
+                    </div>
+                    <input 
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="0"
+                      value={fixedMaterials.bottles.wastage}
+                      onChange={(e) => handleWastageChange('bottles', e.target.value)}
+                      className={`w-full h-11 px-4 rounded-xl border ${
+                        fieldErrors.bottlesWastage ? 'border-red-400 bg-red-50/20 text-red-900 focus:border-red-500 focus:ring-4 focus:ring-red-100' : 'border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10'
+                      } transition-all outline-none text-sm font-medium`}
+                    />
+                    {fieldErrors.bottlesWastage && (
+                      <p className="text-[11px] font-bold text-red-500 mt-1">
+                        ⚠️ {fieldErrors.bottlesWastage}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
-                    Solvent Qty
-                  </label>
-                  <input 
-                    type="number"
-                    step="0.01"
-                    name="solventQty"
-                    value={batchInfo.solventQty}
-                    onChange={handleInfoChange}
-                    placeholder="0.00"
-                    className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all outline-none text-sm font-medium"
-                  />
+                {/* 2. Caps Row */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Caps Qty */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center gap-2 min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider shrink-0">
+                        Caps Qty (pcs) <span className="text-red-500">*</span>
+                      </label>
+                      {capsMaterials.length > 0 && (
+                        <select
+                          value={fixedMaterials.caps.rawMaterialId || ''}
+                          onChange={(e) => handleMaterialSelect('caps', e.target.value)}
+                          className="text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 outline-none min-w-[150px] max-w-[260px] truncate cursor-pointer transition-all shadow-xs focus:border-primary focus:ring-2 focus:ring-primary/20"
+                          title="Select cap raw material"
+                        >
+                          {capsMaterials.map(m => (
+                            <option key={m.id} value={m.id}>{m.sub_product_name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <input 
+                      type="text"
+                      value={computedQty}
+                      readOnly
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 outline-none text-sm font-semibold cursor-not-allowed"
+                    />
+                  </div>
+
+                  {/* Caps Wastage */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
+                        Caps Wastage (pcs) <span className="text-red-500">*</span>
+                      </label>
+                    </div>
+                    <input 
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="0"
+                      value={fixedMaterials.caps.wastage}
+                      onChange={(e) => handleWastageChange('caps', e.target.value)}
+                      className={`w-full h-11 px-4 rounded-xl border ${
+                        fieldErrors.capsWastage ? 'border-red-400 bg-red-50/20 text-red-900 focus:border-red-500 focus:ring-4 focus:ring-red-100' : 'border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10'
+                      } transition-all outline-none text-sm font-medium`}
+                    />
+                    {fieldErrors.capsWastage && (
+                      <p className="text-[11px] font-bold text-red-500 mt-1">
+                        ⚠️ {fieldErrors.capsWastage}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3. Labels Row */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Labels Qty */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center gap-2 min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider shrink-0">
+                        Labels Qty (pcs) <span className="text-red-500">*</span>
+                      </label>
+                      {labelsMaterials.length > 0 && (
+                        <select
+                          value={fixedMaterials.labels.rawMaterialId || ''}
+                          onChange={(e) => handleMaterialSelect('labels', e.target.value)}
+                          className="text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 outline-none min-w-[150px] max-w-[260px] truncate cursor-pointer transition-all shadow-xs focus:border-primary focus:ring-2 focus:ring-primary/20"
+                          title="Select label raw material"
+                        >
+                          {labelsMaterials.map(m => (
+                            <option key={m.id} value={m.id}>{m.sub_product_name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <input 
+                      type="text"
+                      value={computedQty}
+                      readOnly
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 outline-none text-sm font-semibold cursor-not-allowed"
+                    />
+                  </div>
+
+                  {/* Labels Wastage */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
+                        Labels Wastage (pcs) <span className="text-red-500">*</span>
+                      </label>
+                    </div>
+                    <input 
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="0"
+                      value={fixedMaterials.labels.wastage}
+                      onChange={(e) => handleWastageChange('labels', e.target.value)}
+                      className={`w-full h-11 px-4 rounded-xl border ${
+                        fieldErrors.labelsWastage ? 'border-red-400 bg-red-50/20 text-red-900 focus:border-red-500 focus:ring-4 focus:ring-red-100' : 'border-slate-200 bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10'
+                      } transition-all outline-none text-sm font-medium`}
+                    />
+                    {fieldErrors.labelsWastage && (
+                      <p className="text-[11px] font-bold text-red-500 mt-1">
+                        ⚠️ {fieldErrors.labelsWastage}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. Handles Row (Optional) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Handles Qty */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center gap-2 min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider shrink-0">
+                        Handles Qty (pcs) <span className="text-slate-400 font-medium lowercase text-[11px]">(optional)</span>
+                      </label>
+                      {handlesMaterials.length > 0 && (
+                        <select
+                          value={fixedMaterials.handles.rawMaterialId || ''}
+                          onChange={(e) => handleMaterialSelect('handles', e.target.value)}
+                          className="text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 outline-none min-w-[150px] max-w-[260px] truncate cursor-pointer transition-all shadow-xs focus:border-primary focus:ring-2 focus:ring-primary/20"
+                          title="Select handle raw material"
+                        >
+                          <option value="">-- None / Not Used --</option>
+                          {handlesMaterials.map(m => (
+                            <option key={m.id} value={m.id}>{m.sub_product_name}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <input 
+                      type="text"
+                      value={fixedMaterials.handles.rawMaterialId ? computedQty : '0'}
+                      readOnly
+                      className="w-full h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 outline-none text-sm font-semibold cursor-not-allowed"
+                    />
+                  </div>
+
+                  {/* Handles Wastage */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center min-h-[36px]">
+                      <label className="text-[12px] font-bold text-slate-500 block uppercase tracking-wider">
+                        Handles Wastage (pcs) <span className="text-slate-400 font-medium lowercase text-[11px]">(optional)</span>
+                      </label>
+                    </div>
+                    <input 
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="0"
+                      disabled={!fixedMaterials.handles.rawMaterialId}
+                      value={fixedMaterials.handles.wastage}
+                      onChange={(e) => handleWastageChange('handles', e.target.value)}
+                      className={`w-full h-11 px-4 rounded-xl border border-slate-200 ${
+                        !fixedMaterials.handles.rawMaterialId ? 'bg-slate-50 text-slate-400 cursor-not-allowed' : 'bg-white text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10'
+                      } transition-all outline-none text-sm font-medium`}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1189,22 +1241,24 @@ const Production = () => {
                 </div>
               </div>
 
-              {/* Other details */}
-              <div className="space-y-3">
-                <div className="text-[10px] font-black text-slate-450 uppercase tracking-widest border-b border-slate-100 pb-1.5">
-                  Consumables
-                </div>
-                <div className="grid grid-cols-2 gap-4 text-sm font-medium">
-                  <div className="flex justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-400 text-xs uppercase tracking-wider">Ink Qty</span>
-                    <span className="text-slate-805 font-bold">{viewingBatch.ink_qty}</span>
+              {/* Other details (Historical Consumables) */}
+              {(parseFloat(viewingBatch.ink_qty) > 0 || parseFloat(viewingBatch.solvent_qty) > 0) && (
+                <div className="space-y-3">
+                  <div className="text-[10px] font-black text-slate-450 uppercase tracking-widest border-b border-slate-100 pb-1.5">
+                    Consumables
                   </div>
-                  <div className="flex justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-400 text-xs uppercase tracking-wider">Solvent Qty</span>
-                    <span className="text-slate-805 font-bold">{viewingBatch.solvent_qty}</span>
+                  <div className="grid grid-cols-2 gap-4 text-sm font-medium">
+                    <div className="flex justify-between py-1 border-b border-slate-50">
+                      <span className="text-slate-400 text-xs uppercase tracking-wider">Ink Qty</span>
+                      <span className="text-slate-805 font-bold">{viewingBatch.ink_qty}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-50">
+                      <span className="text-slate-400 text-xs uppercase tracking-wider">Solvent Qty</span>
+                      <span className="text-slate-805 font-bold">{viewingBatch.solvent_qty}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Footer */}

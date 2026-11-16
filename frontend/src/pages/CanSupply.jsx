@@ -6,6 +6,11 @@ import ProductSelectWithCode from '../components/ProductSelectWithCode';
 import SearchInput from '../components/common/SearchInput';
 import { useAuth } from '../context/AuthContext';
 
+const DEFAULT_CAN_PRODUCTS = [
+  { id: '20 Ltr Can', name: '20 Ltr Can', value: '20 Ltr Can', code: '20' },
+  { id: 'Dispenser', name: 'Dispenser', value: 'Dispenser', code: '' }
+];
+
 const CanSupply = () => {
   const navigate = useNavigate();
   const { canCreate, canUpdate, canDelete, canRead } = useAuth();
@@ -68,13 +73,13 @@ const CanSupply = () => {
   // Workspace views: 'supply' | 'return' | 'ledger'
   const [workspaceSubTab, setWorkspaceSubTab] = useState('supply');
 
-  const [availableProducts, setAvailableProducts] = useState([]);
-  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [availableProducts, setAvailableProducts] = useState(DEFAULT_CAN_PRODUCTS);
+  const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Form states (Supply Workspace)
   const [supplyForm, setSupplyForm] = useState({
     supplyType: 'VK Can',
-    product: '',
+    product: '20 Ltr Can',
     quantity: '',
     rate: '0',
     notes: '',
@@ -169,7 +174,7 @@ const CanSupply = () => {
   const [modalSelectedCustomer, setModalSelectedCustomer] = useState(null);
   const [modalSupplyForm, setModalSupplyForm] = useState({
     supplyType: 'VK Can',
-    product: '',
+    product: '20 Ltr Can',
     quantity: '',
     rate: '0',
     notes: '',
@@ -356,28 +361,61 @@ const CanSupply = () => {
     try {
       setLoadingProducts(true);
       const res = await api.get('/finished-products', { params: { limit: 100 } });
-      if (res.data.ok) {
-        const products = (res.data.products || []).filter(
-          p => p.name === '20 Ltr Can' || p.name === 'Dispenser'
-        );
-        setAvailableProducts(products);
-        if (products.length > 0) {
-          const firstProduct = products[0].name;
-          setSupplyForm(prev => ({ ...prev, product: firstProduct }));
-          setModalSupplyForm(prev => ({ ...prev, product: firstProduct }));
+      let finalProducts = [];
+      if (res.data.ok && Array.isArray(res.data.products)) {
+        const rawProducts = res.data.products;
+        const matched = rawProducts.filter(p => {
+          if (!p.name) return false;
+          const n = String(p.name).trim().toLowerCase();
+          return n === '20 ltr can' || n === '20ltr can' || n === 'dispenser';
+        });
+
+        const normalized = matched.map(p => {
+          const n = String(p.name).trim().toLowerCase();
+          const canonicalName = (n === '20 ltr can' || n === '20ltr can') ? '20 Ltr Can' : 'Dispenser';
+          return {
+            ...p,
+            id: canonicalName,
+            value: canonicalName,
+            name: canonicalName,
+            code: p.code || (canonicalName === '20 Ltr Can' ? '20' : '')
+          };
+        });
+
+        finalProducts = [...normalized];
+        if (!finalProducts.some(p => p.name === '20 Ltr Can')) {
+          finalProducts.unshift(DEFAULT_CAN_PRODUCTS[0]);
         }
+        if (!finalProducts.some(p => p.name === 'Dispenser')) {
+          finalProducts.push(DEFAULT_CAN_PRODUCTS[1]);
+        }
+      } else {
+        finalProducts = DEFAULT_CAN_PRODUCTS;
+      }
+
+      setAvailableProducts(finalProducts);
+      if (finalProducts.length > 0) {
+        const firstProduct = finalProducts[0].name;
+        setSupplyForm(prev => ({ ...prev, product: firstProduct }));
+        setModalSupplyForm(prev => ({ ...prev, product: firstProduct }));
+        setSupplyItems(prev => prev.map(item => ({
+          ...item,
+          product: item.product || firstProduct
+        })));
       }
     } catch (err) {
       console.error('Failed to fetch finished products:', err);
+      setAvailableProducts(DEFAULT_CAN_PRODUCTS);
     } finally {
       setLoadingProducts(false);
     }
   };
 
   const handleAddItem = () => {
+    const defaultProd = (availableProducts && availableProducts.length > 0) ? availableProducts[0].name : '20 Ltr Can';
     setSupplyItems(prev => [
       ...prev,
-      { product: availableProducts.length > 0 ? availableProducts[0].name : '20 Ltr Can', quantity: '', rate: '' }
+      { product: defaultProd, quantity: '', rate: '' }
     ]);
   };
 
@@ -644,7 +682,7 @@ const CanSupply = () => {
 
       const res = await api.post('/can-supply', payload);
       if (res.data.ok) {
-        const isPaidMode = paymentMode === 'Cash' || paymentMode === 'UPI';
+        const isPaidMode = (paymentMode === 'Cash' || paymentMode === 'UPI') && workspaceGrandTotal > 0;
         if (isPaidMode) {
           setLastApprovedPayment({
             amount: workspaceGrandTotal,
@@ -654,12 +692,12 @@ const CanSupply = () => {
           });
           setSupplySuccess('');
         } else {
-          setSupplySuccess('Bill generated successfully! Payment pending (Credit).');
+          setSupplySuccess(res.data.message || 'Supply logged successfully!');
           setLastApprovedPayment(null);
         }
         setSupplyForm({
           supplyType: 'VK Can',
-          product: availableProducts.length > 0 ? availableProducts[0].name : '',
+          product: availableProducts.length > 0 ? availableProducts[0].name : '20 Ltr Can',
           quantity: '',
           rate: '0',
           notes: '',
@@ -1271,7 +1309,7 @@ const CanSupply = () => {
     setModalSelectedCustomer(null);
     setModalSupplyForm({
       supplyType: 'VK Can',
-      product: availableProducts.length > 0 ? availableProducts[0].name : '',
+      product: availableProducts.length > 0 ? availableProducts[0].name : '20 Ltr Can',
       quantity: '',
       rate: '0',
       notes: '',
@@ -1387,6 +1425,11 @@ const CanSupply = () => {
         customerId: modalSelectedCustomerId,
         transactionDate: new Date().toISOString().split('T')[0],
         supplyType: modalSupplyForm.supplyType,
+        items: [{
+          product: modalSupplyForm.product,
+          quantity: qty,
+          rate: rate
+        }],
         product: modalSupplyForm.product,
         quantity: qty,
         rate: rate,
@@ -1402,10 +1445,10 @@ const CanSupply = () => {
 
       const res = await api.post('/can-supply', payload);
       if (res.data.ok) {
-        setModalSupplySuccess('Supply logged and Bill generated successfully!');
+        setModalSupplySuccess(res.data.message || 'Supply logged successfully!');
         setModalSupplyForm({
           supplyType: 'VK Can',
-          product: availableProducts.length > 0 ? availableProducts[0].name : '',
+          product: availableProducts.length > 0 ? availableProducts[0].name : '20 Ltr Can',
           quantity: '',
           rate: '0',
           notes: '',
@@ -1515,7 +1558,7 @@ const CanSupply = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <div className="card-premium flex items-center justify-between p-4 bg-white">
           <div>
-            <p className="text-[10px] font-black text-slate-450 uppercase tracking-widest">VK Cans Out</p>
+            <p className="text-[10px] font-black text-slate-450 uppercase tracking-widest">Virupakshi Cans Out</p>
             <h3 className="text-xl font-extrabold text-indigo-600 mt-1">
               {loadingDashboard ? '...' : stats.vkCansOut}
             </h3>
@@ -1797,7 +1840,7 @@ const CanSupply = () => {
                 <tr className="text-slate-500 text-[10px] font-black uppercase tracking-wider">
                   <th className="py-4 px-6 text-left">Customer</th>
                   <th className="py-4 px-6 text-left">Type</th>
-                  <th className="py-4 px-6 text-center">VK Cans</th>
+                  <th className="py-4 px-6 text-center">Virupakshi Cans</th>
                   <th className="py-4 px-6 text-center">RK Cans</th>
                   <th className="py-4 px-6 text-center">Function Cans</th>
                   <th className="py-4 px-6 text-center">Others Cans</th>
@@ -1948,7 +1991,7 @@ const CanSupply = () => {
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-100/50 space-y-2 mt-4">
                     <div className="text-[10px] font-black text-slate-455 uppercase tracking-wider">Live Inventory Balance</div>
                     <div className="flex justify-between items-center text-slate-850 font-bold">
-                      <span>VK Cans:</span>
+                      <span>Virupakshi Cans:</span>
                       <span className="text-indigo-600 font-black">{customerDetails.balances.cansOutVK} Cans</span>
                     </div>
                     <div className="flex justify-between items-center text-slate-850 font-bold">
@@ -2041,9 +2084,9 @@ const CanSupply = () => {
                           onChange={(e) => setSupplyForm(prev => ({ ...prev, supplyType: e.target.value }))}
                           className="w-full bg-white border border-slate-200 rounded-xl px-3.5 h-11 text-sm font-semibold outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all"
                         >
-                          <option value="VK Can">VK Can</option>
+                          <option value="VK Can">Virupakshi Can</option>
                           <option value="RK Can">RK Can</option>
-                          <option value="Function Can">Function Can</option>
+                          <option value="Function Can">Function Order Can</option>
                           <option value="Others">Others</option>
                         </select>
                       </div>
@@ -2056,9 +2099,9 @@ const CanSupply = () => {
                             {/* Product Select */}
                             <div className="flex-1">
                               <ProductSelectWithCode
-                                products={availableProducts.map(p => ({ ...p, value: p.name }))}
-                                value={item.product || ''}
-                                onChange={(val, opt) => handleItemChange(index, 'product', opt?.name || val)}
+                                products={availableProducts}
+                                value={item.product || availableProducts[0]?.name || '20 Ltr Can'}
+                                onChange={(val, opt) => handleItemChange(index, 'product', opt?.name || opt?.rawName || opt?.product?.name || val)}
                                 onNextFocus={() => {
                                   const nextEl = document.getElementById(`can-supply-qty-${index}`);
                                   if (nextEl) {
@@ -2066,7 +2109,7 @@ const CanSupply = () => {
                                     nextEl.select();
                                   }
                                 }}
-                                placeholder={availableProducts.length === 0 ? "No Active Cans/Dispensers" : "-- Select Product --"}
+                                placeholder="-- Select Product --"
                                 searchPlaceholder="Search product or code..."
                                 disabled={availableProducts.length === 0}
                               />
@@ -2208,7 +2251,7 @@ const CanSupply = () => {
                                           ? 'bg-indigo-50 border-indigo-100 text-indigo-600'
                                           : 'bg-violet-50 border-violet-100 text-violet-600'
                                       }`}>
-                                      {supply.supplyType}
+                                      {supply.supplyType === 'VK Can' ? 'Virupakshi Can' : supply.supplyType === 'Function Can' ? 'Function Order Can' : supply.supplyType}
                                     </span>
                                     {supply.functionName && (
                                       <span className="text-[10px] text-slate-400 bg-slate-100/60 border border-slate-200/30 px-1.5 py-0.5 rounded">
@@ -3038,7 +3081,7 @@ const CanSupply = () => {
                           <td className="py-3 px-5">{row.customerPhone}</td>
                           <td className="py-3 px-5">
                             <span className="px-2 py-0.5 border border-slate-200 text-slate-600 rounded text-[10px]">
-                              {row.supplyType}
+                              {row.supplyType === 'VK Can' ? 'Virupakshi Can' : row.supplyType === 'Function Can' ? 'Function Order Can' : row.supplyType}
                             </span>
                           </td>
                           <td className="py-3 px-5 font-bold">{row.product}</td>
@@ -3102,7 +3145,9 @@ const CanSupply = () => {
                               {row.type}
                             </span>
                           </td>
-                          <td className="py-3 px-5 text-slate-500">{row.supplyType}</td>
+                          <td className="py-3 px-5 text-slate-500">
+                            {row.supplyType === 'VK Can' ? 'Virupakshi Can' : row.supplyType === 'Function Can' ? 'Function Order Can' : row.supplyType}
+                          </td>
                           <td className="py-3 px-5 font-bold">{row.product}</td>
                           <td className="py-3 px-5 text-right font-black">{row.quantity}</td>
                           <td className="py-3 px-5 text-right">₹{parseFloat(row.rate).toFixed(2)}</td>
@@ -3565,7 +3610,7 @@ const CanSupply = () => {
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] pt-1.5 border-t border-slate-200/50">
                     <div>📞 {modalSelectedCustomer.phone}</div>
-                    <div>VK Out: <b>{modalSelectedCustomer.cansOutVK || 0}</b></div>
+                    <div>Virupakshi Out: <b>{modalSelectedCustomer.cansOutVK || 0}</b></div>
                     <div>RK Out: <b>{modalSelectedCustomer.cansOutRK || 0}</b></div>
                     <div>Func Out: <b>{modalSelectedCustomer.cansOutFunction || 0}</b></div>
                     <div>Others Out: <b>{modalSelectedCustomer.cansOutOthers || 0}</b></div>
@@ -3589,9 +3634,9 @@ const CanSupply = () => {
                         onChange={(e) => setModalSupplyForm(prev => ({ ...prev, supplyType: e.target.value }))}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3.5 h-11 text-xs font-semibold outline-none focus:border-primary transition-all"
                       >
-                        <option value="VK Can">VK Can</option>
+                        <option value="VK Can">Virupakshi Can</option>
                         <option value="RK Can">RK Can</option>
-                        <option value="Function Can">Function Can</option>
+                        <option value="Function Can">Function Order Can</option>
                         <option value="Others">Others</option>
                       </select>
                     </div>
@@ -3599,9 +3644,9 @@ const CanSupply = () => {
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">Product *</label>
                       <ProductSelectWithCode
-                        products={availableProducts.map(p => ({ ...p, value: p.name }))}
-                        value={modalSupplyForm.product || ''}
-                        onChange={(val, opt) => setModalSupplyForm(prev => ({ ...prev, product: opt?.name || val }))}
+                        products={availableProducts}
+                        value={modalSupplyForm.product || availableProducts[0]?.name || '20 Ltr Can'}
+                        onChange={(val, opt) => setModalSupplyForm(prev => ({ ...prev, product: opt?.name || opt?.rawName || opt?.product?.name || val }))}
                         onNextFocus={() => {
                           const nextEl = document.getElementById('can-modal-qty-input');
                           if (nextEl) {
@@ -3609,7 +3654,7 @@ const CanSupply = () => {
                             nextEl.select();
                           }
                         }}
-                        placeholder={availableProducts.length === 0 ? "No Active Cans/Dispensers" : "-- Select Product --"}
+                        placeholder="-- Select Product --"
                         searchPlaceholder="Search product or code..."
                         disabled={availableProducts.length === 0}
                       />
@@ -3854,11 +3899,11 @@ const CanSupply = () => {
                       onChange={e => setOpeningForm(p => ({ ...p, canType: e.target.value }))}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3.5 h-10 text-sm font-semibold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
                     >
-                      <option value="VK Can">VK Can</option>
+                      <option value="VK Can">Virupakshi Can</option>
                       <option value="RK Can">RK Can</option>
-                      <option value="Function Can">Function Can</option>
+                      <option value="Function Can">Function Order Can</option>
                       <option value="Others">Others</option>
-                      <option value="Dispenser">Dispenser</option>
+                      <option value="Dispenser">Water Dispenser</option>
                     </select>
                   </div>
 
@@ -4010,9 +4055,9 @@ const CanSupply = () => {
                       onChange={e => setProductionForm(p => ({ ...p, canType: e.target.value }))}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3.5 h-10 text-sm font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                     >
-                      <option value="VK Can">VK Can</option>
+                      <option value="VK Can">Virupakshi Can</option>
                       <option value="RK Can">RK Can</option>
-                      <option value="Function Can">Function Can</option>
+                      <option value="Function Can">Function Order Can</option>
                       <option value="Others">Others</option>
                     </select>
                   </div>

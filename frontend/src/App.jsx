@@ -31,6 +31,8 @@ const OrderDetails = lazy(() => import('./pages/OrderDetails'));
 const DistributionOrder = lazy(() => import('./pages/DistributionOrder'));
 const RawMaterialLedger = lazy(() => import('./pages/RawMaterialLedger'));
 const RawMaterialHistory = lazy(() => import('./pages/RawMaterialHistory'));
+const RMDeduction = lazy(() => import('./pages/RMDeduction'));
+
 const GoodsLedger = lazy(() => import('./pages/GoodsLedger'));
 const GoodsHistory = lazy(() => import('./pages/GoodsHistory'));
 const CanSupply = lazy(() => import('./pages/CanSupply'));
@@ -167,8 +169,12 @@ function App() {
               <Route path="/order-details"      element={<PermissionRoute module="order-details"><OrderDetails /></PermissionRoute>} />
               <Route path="/distribution-order" element={<PermissionRoute module="distribution-order"><DistributionOrder /></PermissionRoute>} />
               <Route path="/do-order-view"      element={<PermissionRoute module="distribution-order"><DistributionOrder /></PermissionRoute>} />
-              <Route path="/raw-material-ledger"  element={<PermissionRoute module="raw-material-ledger"><RawMaterialLedger /></PermissionRoute>} />
-              <Route path="/raw-material-history" element={<PermissionRoute module="raw-material-ledger"><RawMaterialHistory /></PermissionRoute>} />
+              <Route path="/raw-material-ledger"       element={<Navigate to="/raw-material-ledger-pcs" replace />} />
+              <Route path="/raw-material-ledger-pcs"   element={<PermissionRoute module="raw-material-ledger"><RawMaterialLedger mode="PCS" /></PermissionRoute>} />
+              <Route path="/raw-material-ledger-bags"  element={<PermissionRoute module="raw-material-ledger"><RawMaterialLedger mode="BAGS" /></PermissionRoute>} />
+              <Route path="/rm-deduction"              element={<PermissionRoute module="rm-deductions"><RMDeduction /></PermissionRoute>} />
+              <Route path="/raw-material-history"      element={<PermissionRoute module="raw-material-ledger"><RawMaterialHistory /></PermissionRoute>} />
+
               <Route path="/goods-ledger"       element={<PermissionRoute module="goods-ledger"><GoodsLedger /></PermissionRoute>} />
               <Route path="/goods-history"      element={<PermissionRoute module="goods-history"><GoodsHistory /></PermissionRoute>} />
               <Route path="/can-supply"         element={<PermissionRoute module="can-supply"><CanSupply /></PermissionRoute>} />

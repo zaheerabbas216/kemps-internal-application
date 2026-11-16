@@ -256,8 +256,6 @@ router.post('/', async (req, res) => {
       expiryDate,
       startTime = '',
       endTime = '',
-      inkQty = 0,
-      solventQty = 0,
       materialsUsed = [] // Array of { rawMaterialId, quantity, wastage }
     } = req.body;
 
@@ -312,7 +310,7 @@ router.post('/', async (req, res) => {
     await connection.query(
       `INSERT INTO production_batches 
        (id, production_date, finished_product_id, production_boxes, bottles_per_box, batch_no, mfg_date, expiry_date, start_time, end_time, ink_qty, solvent_qty, unit_cost, production_value, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.00, 0.00, ?, ?, NOW())`,
       [
         batchId,
         productionDate,
@@ -324,8 +322,6 @@ router.post('/', async (req, res) => {
         expiryDate,
         startTime,
         endTime,
-        parseFloat(inkQty) || 0,
-        parseFloat(solventQty) || 0,
         unitCost,
         productionValue
       ]
@@ -393,8 +389,6 @@ router.put('/:id', async (req, res) => {
       expiryDate,
       startTime = '',
       endTime = '',
-      inkQty = 0,
-      solventQty = 0,
       materialsUsed = []
     } = req.body;
 
@@ -481,8 +475,6 @@ router.put('/:id', async (req, res) => {
          expiry_date = ?, 
          start_time = ?, 
          end_time = ?, 
-         ink_qty = ?, 
-         solvent_qty = ?, 
          unit_cost = ?,
          production_value = ?
        WHERE id = ?`,
@@ -496,8 +488,6 @@ router.put('/:id', async (req, res) => {
         expiryDate,
         startTime,
         endTime,
-        parseFloat(inkQty) || 0,
-        parseFloat(solventQty) || 0,
         unitCost,
         productionValue,
         id

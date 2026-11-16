@@ -67,6 +67,8 @@ const MODULE_GROUPS = [
       { key: 'timer-history',             label: '  ↳ Machine Timer History Page',     actions: ['read'] },
       { key: 'raw-material-ledger',       label: 'Raw Material Ledger (All)',          actions: ['read', 'create', 'update', 'delete'] },
       { key: 'raw-material-history',      label: '  ↳ Raw Material History Page',      actions: ['read'] },
+      { key: 'rm-deductions',             label: '  ↳ RM Deduction',                   actions: ['read', 'create', 'delete'] },
+
     ],
   },
   {

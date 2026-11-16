@@ -35,6 +35,7 @@ const navGroups = [
       { name: 'Inventory',        path: '/inventory',        module: 'inventory' },
       { name: 'Pet Bottle',       path: '/pet-bottle',       module: 'pet-bottle' },
       { name: 'Stock Correction', path: '/stock-correction', module: 'stock-correction' },
+
       { name: 'Wastage',          path: '/wastage',          module: 'wastage' },
     ]
   },
@@ -53,7 +54,15 @@ const navGroups = [
       { name: 'Timer History',   path: '/timer-history', module: 'timer' },
     ]
   },
-  { type: 'button', name: 'Raw Material Ledger', path: '/raw-material-ledger', icon: '🪨', module: 'raw-material-ledger' },
+  {
+    type: 'group', title: 'Raw Material Ledger', id: 'grpRMLedger', icon: '🪨',
+    items: [
+      { name: 'Raw Material Ledger (IN PCS)', path: '/raw-material-ledger-pcs', module: 'raw-material-ledger' },
+      { name: 'Raw Material Ledger (BAG/BOX/ROLLS)', path: '/raw-material-ledger-bags', module: 'raw-material-ledger' },
+      { name: 'RM Deduction', path: '/rm-deduction', module: 'rm-deductions' },
+    ]
+  },
+
 
   { type: 'section', title: 'Orders' },
   { type: 'button', name: 'Order Details', path: '/order-details', icon: '📋', module: 'order-details' },

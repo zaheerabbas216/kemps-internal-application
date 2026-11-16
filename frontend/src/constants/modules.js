@@ -52,6 +52,7 @@ export const SYSTEM_MODULE_CATEGORIES = [
       { path: '/pet-bottle-history', label: 'PET Bottle History', icon: '📜' },
       { path: '/stock-correction', label: 'Stock Correction', icon: '⚙️' },
       { path: '/stock-correction-history', label: 'Stock Correction History', icon: '📜' },
+
       { path: '/wastage', label: 'Wastage Loss Tracker', icon: '🗑️' },
       { path: '/weight-measurement', label: 'Weight Measurement', icon: '⚖️' },
       { path: '/tools-inventory', label: 'Tools Inventory', icon: '🔧' }
@@ -77,7 +78,9 @@ export const SYSTEM_MODULE_CATEGORIES = [
     icon: '🚚',
     description: 'Dispatches, loadings, and can supply',
     modules: [
-      { path: '/raw-material-ledger', label: 'Raw Material Ledger', icon: '🪨' },
+      { path: '/raw-material-ledger-pcs', label: 'Raw Material Ledger (IN PCS)', icon: '🪨' },
+      { path: '/raw-material-ledger-bags', label: 'Raw Material Ledger (BAG/BOX/ROLLS)', icon: '🪨' },
+      { path: '/rm-deduction', label: 'RM Deduction', icon: '➖' },
       { path: '/raw-material-history', label: 'Raw Material History', icon: '📜' },
       { path: '/distribution-order', label: 'Distribution Order', icon: '🚚' },
       { path: '/loading', label: 'Loading Operations', icon: '🏪' },

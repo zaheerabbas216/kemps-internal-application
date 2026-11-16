@@ -2426,6 +2426,54 @@ export async function runMigration(shouldExit = false) {
       await connection.query(`CREATE UNIQUE INDEX idx_finished_products_code ON finished_products (code)`);
     }
 
+    // Step 68. Create raw_material_stock_outs table if not exists
+    console.log('Verifying raw_material_stock_outs table...');
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS raw_material_stock_outs (
+        id VARCHAR(30) PRIMARY KEY,
+        entry_date DATE NOT NULL,
+        raw_material_id INT NOT NULL,
+        quantity DECIMAL(12, 2) NOT NULL,
+        unit VARCHAR(20) NOT NULL,
+        purpose VARCHAR(255) NULL,
+        remarks TEXT NULL,
+        created_by VARCHAR(100) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (raw_material_id) REFERENCES raw_materials(id) ON DELETE RESTRICT,
+        INDEX idx_rm_stock_out_date (entry_date),
+        INDEX idx_rm_stock_out_rm (raw_material_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('raw_material_stock_outs table verified.');
+
+    // Step 69. Create rm_deductions table if not exists
+    console.log('Verifying rm_deductions table...');
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS rm_deductions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        deduction_date DATE NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        sub_product_id INT NOT NULL,
+        unit VARCHAR(30) NOT NULL,
+        quantity DECIMAL(12, 2) NOT NULL,
+        stock_before DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+        stock_after DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+        remarks TEXT NULL,
+        created_by VARCHAR(100) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        is_cancelled TINYINT(1) NOT NULL DEFAULT 0,
+        cancelled_by VARCHAR(100) NULL,
+        cancelled_at TIMESTAMP NULL DEFAULT NULL,
+        cancel_reason TEXT NULL,
+        INDEX idx_rm_deductions_date (deduction_date),
+        INDEX idx_rm_deductions_item (sub_product_id),
+        INDEX idx_rm_deductions_cancelled (is_cancelled),
+        CONSTRAINT fk_rm_deductions_sub_product 
+          FOREIGN KEY (sub_product_id) REFERENCES raw_materials(id) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('rm_deductions table verified.');
+
     console.log('Migration complete!');
     await connection.end();
     if (shouldExit) {

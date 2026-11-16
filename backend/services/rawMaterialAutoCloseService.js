@@ -21,7 +21,7 @@ export function addDays(dateStr, days) {
 
 // Helper: Fetch transactions for raw materials
 export async function getTransactions(connection, rawMaterialId, startDate, endDate) {
-  let params = [rawMaterialId];
+  let params = [rawMaterialId, rawMaterialId];
   let dateFilter = '';
   
   if (startDate) {
@@ -41,7 +41,8 @@ export async function getTransactions(connection, rawMaterialId, startDate, endD
       tx.user_name,
       tx.bottle_bags,
       tx.bags_used,
-      tx.bags_box
+      tx.bags_box,
+      tx.unit
     FROM (
       SELECT 
         sr.quantity,
@@ -50,15 +51,18 @@ export async function getTransactions(connection, rawMaterialId, startDate, endD
         pbb.bottle_bags,
         pbb.bags_used,
         bi.bags_box,
+        NULL AS unit,
         CASE 
           WHEN sr.transaction_type = 'PURCHASE' THEN COALESCE(ib.bill_date, DATE(sr.created_at))
           WHEN sr.transaction_type = 'PRODUCTION' AND sr.reference_id LIKE 'BATCH-%' THEN COALESCE(pbb.batch_date, DATE(sr.created_at))
           WHEN sr.transaction_type = 'PRODUCTION' AND sr.reference_id LIKE 'PROD-%' THEN COALESCE(pb.production_date, DATE(sr.created_at))
           WHEN sr.transaction_type = 'CORRECTION' THEN COALESCE(sc.correction_date, DATE(sr.created_at))
+          WHEN sr.transaction_type = 'STOCK_OUT' THEN COALESCE(so.entry_date, DATE(sr.created_at))
           ELSE DATE(sr.created_at)
         END AS tx_date,
         CASE
           WHEN sr.transaction_type = 'CORRECTION' THEN sc.created_by
+          WHEN sr.transaction_type = 'STOCK_OUT' THEN so.created_by
           ELSE 'Admin'
         END AS user_name
       FROM stock_register sr
@@ -67,7 +71,23 @@ export async function getTransactions(connection, rawMaterialId, startDate, endD
       LEFT JOIN pet_bottle_batches pbb ON sr.transaction_type = 'PRODUCTION' AND sr.reference_id = pbb.id AND (sr.item_id = pbb.finished_product_id OR sr.item_id = pbb.raw_material_id)
       LEFT JOIN production_batches pb ON sr.transaction_type = 'PRODUCTION' AND sr.reference_id = pb.id
       LEFT JOIN stock_corrections sc ON sr.transaction_type = 'CORRECTION' AND sr.reference_id = sc.id
+      LEFT JOIN raw_material_stock_outs so ON sr.transaction_type = 'STOCK_OUT' AND sr.reference_id = so.id
       WHERE sr.item_type = 'RAW_MATERIAL' AND sr.item_id = ?
+
+      UNION ALL
+
+      SELECT
+        -rmd.quantity AS quantity,
+        'RM_DEDUCTION' AS transaction_type,
+        CONCAT('DEDUCT-', rmd.id) AS reference_id,
+        NULL AS bottle_bags,
+        NULL AS bags_used,
+        NULL AS bags_box,
+        rmd.unit AS unit,
+        rmd.deduction_date AS tx_date,
+        rmd.created_by AS user_name
+      FROM rm_deductions rmd
+      WHERE rmd.sub_product_id = ? AND rmd.is_cancelled = 0
     ) tx
     WHERE 1=1 ${dateFilter}
   `;
@@ -83,19 +103,34 @@ export function aggregateTxs(txs, categoryName, subProductName, unit, factor) {
   const isPreform = categoryName.toLowerCase() === 'preforms';
   const isBottle = categoryName.toLowerCase() === 'bottles';
   const weight = parseFloat(subProductName) || 0;
+  const isPcs = unit === 'PCS';
 
   for (const t of txs) {
+    // 1. RM Deduction applies ONLY to non-PCS packaging ledgers matching the exact unit
+    if (t.transaction_type === 'RM_DEDUCTION') {
+      if (!isPcs && t.unit === unit) {
+        stock_out += Math.abs(parseFloat(t.quantity) || 0);
+      }
+      continue;
+    }
+
+    // 2. Production deductions affect PCS rows ONLY, never BAG/BOX/ROLLS
+    if (t.transaction_type === 'PRODUCTION' && !isPcs) {
+      continue;
+    }
+
     let qty = parseFloat(t.quantity) || 0;
     if (isPreform) {
-      if (unit === 'BAGS' && t.bags_used !== undefined && t.bags_used !== null && parseFloat(t.bags_used) > 0 && String(t.reference_id).startsWith('BATCH-')) {
-        qty = -parseFloat(t.bags_used);
+      if (unit === 'BAGS') {
+        const scale = 1 / 25;
+        qty = qty * scale;
       } else {
-        const scale = unit === 'BAGS' ? (1 / 25) : (1000 / weight);
+        const scale = 1000 / weight;
         qty = qty * scale;
       }
       if (qty > 0) {
         stock_in += qty;
-      } else if (qty < 0) {
+      } else if (qty < 0 && isPcs) {
         stock_out += Math.abs(qty);
       }
     } else {
@@ -105,13 +140,15 @@ export function aggregateTxs(txs, categoryName, subProductName, unit, factor) {
           qty = parseFloat(t.bottle_bags);
         } else if (t.bags_box !== undefined && t.bags_box !== null && parseFloat(t.bags_box) > 0 && String(t.reference_id).startsWith('BILL-')) {
           qty = parseFloat(t.bags_box);
-        } else {
+        } else if (t.transaction_type === 'PURCHASE') {
           qty = factor > 0 ? (qty / factor) : 0;
+        } else {
+          qty = 0;
         }
       }
       if (qty > 0) {
         stock_in += qty;
-      } else if (qty < 0) {
+      } else if (qty < 0 && isPcs) {
         stock_out += Math.abs(qty);
       }
     }

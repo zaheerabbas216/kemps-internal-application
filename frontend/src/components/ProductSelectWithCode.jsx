@@ -46,7 +46,12 @@ const ProductSelectWithCode = ({
       setCodeVal('');
       return;
     }
-    const current = products.find(p => String(p.id || p.value) === String(value));
+    const current = products.find(p => 
+      String(p.value !== undefined && p.value !== null ? p.value : p.id) === String(value) ||
+      String(p.id) === String(value) ||
+      (p.name && String(p.name).toLowerCase() === String(value).toLowerCase()) ||
+      (p.rawName && String(p.rawName).toLowerCase() === String(value).toLowerCase())
+    );
     if (current && current.code) {
       setCodeVal(String(current.code).toUpperCase());
     } else {
@@ -85,7 +90,7 @@ const ProductSelectWithCode = ({
       if (match) {
         e.preventDefault();
         setErrorTip('');
-        const matchedId = match.id || match.value;
+        const matchedId = match.value !== undefined && match.value !== null ? match.value : match.id;
         onChange?.(matchedId, match.product || match);
         if (onNextFocus) {
           setTimeout(() => onNextFocus(), 50);
@@ -106,7 +111,7 @@ const ProductSelectWithCode = ({
     const match = getProductByCode(trimmed, lookupList);
     if (match) {
       setErrorTip('');
-      const matchedId = match.id || match.value;
+      const matchedId = match.value !== undefined && match.value !== null ? match.value : match.id;
       if (String(matchedId) !== String(value)) {
         onChange?.(matchedId, match.product || match);
       }
@@ -117,11 +122,11 @@ const ProductSelectWithCode = ({
 
   // Build options for SearchableSelect
   const options = customOptions || products.map(fp => {
-    const pId = fp.id || fp.value;
+    const pVal = fp.value !== undefined && fp.value !== null ? fp.value : fp.id;
     const pName = fp.name || fp.rawName || fp.label || '';
     const pCode = fp.code ? normalizeProductCode(fp.code) : null;
-    const hasStock = stockMap && stockMap[pId] !== undefined;
-    const stockVal = hasStock ? stockMap[pId] : null;
+    const hasStock = stockMap && (stockMap[pVal] !== undefined || stockMap[fp.id] !== undefined);
+    const stockVal = hasStock ? (stockMap[pVal] !== undefined ? stockMap[pVal] : stockMap[fp.id]) : null;
 
     let badge = null;
     let badgeClassName = 'bg-slate-100 text-slate-600';
@@ -135,9 +140,10 @@ const ProductSelectWithCode = ({
     }
 
     return {
-      value: pId,
+      value: pVal,
       label: pCode ? `[${pCode}] ${pName}` : pName,
       rawName: pName,
+      name: pName,
       code: pCode,
       badge,
       badgeClassName,
@@ -180,7 +186,7 @@ const ProductSelectWithCode = ({
                 const lookupList = customOptions && customOptions.length > 0 ? customOptions : products;
                 const match = getProductByCode(val.trim(), lookupList);
                 if (match) {
-                  const matchedId = match.id || match.value;
+                  const matchedId = match.value !== undefined && match.value !== null ? match.value : match.id;
                   if (String(matchedId) !== String(value)) {
                     onChange?.(matchedId, match.product || match);
                   }

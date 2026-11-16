@@ -18,6 +18,8 @@ import loadingRoutes from './routes/loading.js';
 import salesReturnRoutes from './routes/salesReturn.js';
 import orderRoutes from './routes/order.js';
 import rawMaterialLedgerRoutes from './routes/rawMaterialLedger.js';
+import rmDeductionsRoutes from './routes/rmDeductions.js';
+
 import goodsLedgerRoutes from './routes/goodsLedger.js';
 import canSupplyRoutes from './routes/canSupply.js';
 import canDepositRoutes from './routes/canDeposit.js';
@@ -118,6 +120,8 @@ app.use('/api/loading', authMiddleware, loadingRoutes);
 app.use('/api/sales-return', authMiddleware, salesReturnRoutes);
 app.use('/api/orders', authMiddleware, orderRoutes);
 app.use('/api/raw-material-ledger', authMiddleware, rawMaterialLedgerRoutes);
+app.use('/api/rm-deductions', authMiddleware, rmDeductionsRoutes);
+
 app.use('/api/goods-ledger', authMiddleware, goodsLedgerRoutes);
 app.use('/api/can-supply', authMiddleware, canSupplyRoutes);
 app.use('/api/can-deposit', authMiddleware, canDepositRoutes);

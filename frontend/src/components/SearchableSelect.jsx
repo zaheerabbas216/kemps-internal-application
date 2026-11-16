@@ -33,7 +33,11 @@ const SearchableSelect = ({
   const listRef = useRef(null);
 
   // Derive the selected label for display
-  const selectedOption = options.find(opt => String(opt.value) === String(value));
+  const selectedOption = options.find(opt => 
+    String(opt.value) === String(value) ||
+    (opt.rawName && String(opt.rawName).toLowerCase() === String(value).toLowerCase()) ||
+    (opt.name && String(opt.name).toLowerCase() === String(value).toLowerCase())
+  );
   const displayLabel = selectedOption ? selectedOption.label : placeholder;
 
   // Filter options based on search (with code matching and prioritizing exact code match)

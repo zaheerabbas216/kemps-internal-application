@@ -35,6 +35,7 @@ async function getTransactions(connection, rawMaterialId, startDate, endDate) {
           WHEN sr.transaction_type = 'PRODUCTION' AND sr.reference_id LIKE 'BATCH-%' THEN pbb.batch_date
           WHEN sr.transaction_type = 'PRODUCTION' AND sr.reference_id LIKE 'PROD-%' THEN pb.production_date
           WHEN sr.transaction_type = 'CORRECTION' THEN sc.correction_date
+          WHEN sr.transaction_type = 'STOCK_OUT' THEN so.entry_date
           ELSE DATE(sr.created_at)
         END AS tx_date
       FROM stock_register sr
@@ -42,6 +43,7 @@ async function getTransactions(connection, rawMaterialId, startDate, endDate) {
       LEFT JOIN pet_bottle_batches pbb ON sr.transaction_type = 'PRODUCTION' AND sr.reference_id = pbb.id
       LEFT JOIN production_batches pb ON sr.transaction_type = 'PRODUCTION' AND sr.reference_id = pb.id
       LEFT JOIN stock_corrections sc ON sr.transaction_type = 'CORRECTION' AND sr.reference_id = sc.id
+      LEFT JOIN raw_material_stock_outs so ON sr.transaction_type = 'STOCK_OUT' AND sr.reference_id = so.id
       WHERE sr.item_type = 'RAW_MATERIAL' AND sr.item_id = ?
     ) tx
     WHERE 1=1 ${dateFilter}

@@ -99,6 +99,25 @@ async function getTransactionsForOpening(connection, rawMaterialId, unit, date, 
   if (!startQueryDate || startQueryDate <= yesterdayStr) {
     const priorTxs = await getTransactions(connection, rawMaterialId, startQueryDate, yesterdayStr);
     for (const t of priorTxs) {
+      if (t.transaction_type === 'RM_DEDUCTION') {
+        if (unit !== 'PCS' && t.unit === unit) {
+          list.push({
+            date: t.tx_date,
+            reference: t.reference_id,
+            product: rm.sub_product_name,
+            quantity: Math.abs(parseFloat(t.quantity) || 0),
+            user: t.user_name || 'Admin',
+            source: 'RM Deduction',
+            type: 'Stock OUT'
+          });
+        }
+        continue;
+      }
+
+      if (t.transaction_type === 'PRODUCTION' && unit !== 'PCS') {
+        continue;
+      }
+
       let qty = parseFloat(t.quantity) || 0;
       if (isPreform) {
         if (unit === 'BAGS' && t.bags_used !== undefined && t.bags_used !== null && parseFloat(t.bags_used) > 0 && String(t.reference_id).startsWith('BATCH-')) {
@@ -128,7 +147,7 @@ async function getTransactionsForOpening(connection, rawMaterialId, unit, date, 
         user: t.user_name || 'Admin',
         source: qty > 0 
           ? (t.transaction_type === 'PURCHASE' ? 'Purchase Entry' : t.transaction_type === 'PRODUCTION' ? 'PET Production' : t.transaction_type === 'CORRECTION' ? 'Stock Correction' : 'System') 
-          : (isPreform ? 'PET Production' : 'Finished Goods Production'),
+          : (t.transaction_type === 'STOCK_OUT' ? 'Raw Material Stock Out' : (isPreform ? 'PET Production' : 'Finished Goods Production')),
         type: qty > 0 ? 'Stock IN' : 'Stock OUT'
       });
     }
@@ -607,42 +626,13 @@ router.post('/set-opening', authMiddleware, async (req, res) => {
       const rm = rmRows[0];
       const secondUnit = getSecondUnit(rm.category_name);
 
-      if (secondUnit && secondUnit !== rm.unit) {
-        const factor = await getConversionFactor(connection, rm);
-        let qtySecond = 0;
-        let qtyMain = 0;
-
-        if (u === secondUnit) {
-          qtySecond = parsedQty;
-          qtyMain = qtySecond * factor;
-        } else {
-          qtyMain = parsedQty;
-          qtySecond = factor > 0 ? qtyMain / factor : 0;
-        }
-
-        // Insert/Update both units
-        await connection.query(
-          `INSERT INTO raw_material_ledger_manual_opening (ledger_date, raw_material_id, unit, quantity)
-           VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE quantity = ?, updated_at = NOW()`,
-          [date, rId, secondUnit, qtySecond, qtySecond]
-        );
-
-        await connection.query(
-          `INSERT INTO raw_material_ledger_manual_opening (ledger_date, raw_material_id, unit, quantity)
-           VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE quantity = ?, updated_at = NOW()`,
-          [date, rId, rm.unit, qtyMain, qtyMain]
-        );
-      } else {
-        // General raw material
-        await connection.query(
-          `INSERT INTO raw_material_ledger_manual_opening (ledger_date, raw_material_id, unit, quantity)
-           VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE quantity = ?, updated_at = NOW()`,
-          [date, rId, u, parsedQty, parsedQty]
-        );
-      }
+      // Decoupled manual opening stock override: save strictly for the specified unit
+      await connection.query(
+        `INSERT INTO raw_material_ledger_manual_opening (ledger_date, raw_material_id, unit, quantity)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE quantity = ?, updated_at = NOW()`,
+        [date, rId, u, parsedQty, parsedQty]
+      );
     }
 
     await connection.commit();
@@ -764,6 +754,7 @@ router.get('/drilldown', authMiddleware, async (req, res) => {
       const txs = await getTransactions(connection, rawMaterialId, date, date);
       
       for (const t of txs) {
+        if (t.transaction_type === 'RM_DEDUCTION') continue; // Deductions are not stock IN
         let qty = parseFloat(t.quantity) || 0;
         if (qty <= 0 && !isBottle) continue; // Deductions are not stock IN
 
@@ -807,6 +798,25 @@ router.get('/drilldown', authMiddleware, async (req, res) => {
       const txs = await getTransactions(connection, rawMaterialId, date, date);
 
       for (const t of txs) {
+        if (t.transaction_type === 'RM_DEDUCTION') {
+          if (unit !== 'PCS' && t.unit === unit) {
+            transactions.push({
+              date: t.tx_date,
+              reference: t.reference_id,
+              product: rm.sub_product_name,
+              quantity: Math.abs(parseFloat(t.quantity) || 0),
+              user: t.user_name || 'Admin',
+              source: 'RM Deduction',
+              type: 'Stock OUT'
+            });
+          }
+          continue;
+        }
+
+        if (t.transaction_type === 'PRODUCTION' && unit !== 'PCS') {
+          continue;
+        }
+
         let qty = parseFloat(t.quantity) || 0;
         if (qty >= 0) continue; // Additions are not stock OUT
 
@@ -816,7 +826,8 @@ router.get('/drilldown', authMiddleware, async (req, res) => {
           product: rm.sub_product_name,
           quantity: Math.abs(qty),
           user: t.user_name || 'Admin',
-          source: t.transaction_type === 'PRODUCTION' ? (isPreform ? 'PET Production' : 'Finished Goods Production') :
+          source: t.transaction_type === 'STOCK_OUT' ? 'Raw Material Stock Out' :
+                  t.transaction_type === 'PRODUCTION' ? (isPreform ? 'PET Production' : 'Finished Goods Production') :
                   t.transaction_type === 'CORRECTION' ? 'Stock Correction' : 'System',
           type: 'Stock OUT'
         };
@@ -852,6 +863,25 @@ router.get('/drilldown', authMiddleware, async (req, res) => {
       // Add today's transactions
       const todayTxs = await getTransactions(connection, rawMaterialId, date, date);
       for (const t of todayTxs) {
+        if (t.transaction_type === 'RM_DEDUCTION') {
+          if (unit !== 'PCS' && t.unit === unit) {
+            transactions.push({
+              date: t.tx_date,
+              reference: t.reference_id,
+              product: rm.sub_product_name,
+              quantity: Math.abs(parseFloat(t.quantity) || 0),
+              user: t.user_name || 'Admin',
+              source: 'RM Deduction',
+              type: 'Stock OUT'
+            });
+          }
+          continue;
+        }
+
+        if (t.transaction_type === 'PRODUCTION' && unit !== 'PCS') {
+          continue;
+        }
+
         let qty = parseFloat(t.quantity) || 0;
         if (isPreform) {
           const scale = unit === 'BAGS' ? (1 / 25) : (1000 / weight);
@@ -871,7 +901,7 @@ router.get('/drilldown', authMiddleware, async (req, res) => {
           user: t.user_name || 'Admin',
           source: qty > 0 
             ? (t.transaction_type === 'PURCHASE' ? 'Purchase Entry' : t.transaction_type === 'PRODUCTION' ? 'PET Production' : t.transaction_type === 'CORRECTION' ? 'Stock Correction' : 'System') 
-            : (t.transaction_type === 'PRODUCTION' ? (isPreform ? 'PET Production' : 'Finished Goods Production') : t.transaction_type === 'CORRECTION' ? 'Stock Correction' : 'System'),
+            : (t.transaction_type === 'STOCK_OUT' ? 'Raw Material Stock Out' : (t.transaction_type === 'PRODUCTION' ? (isPreform ? 'PET Production' : 'Finished Goods Production') : t.transaction_type === 'CORRECTION' ? 'Stock Correction' : 'System')),
           type: qty > 0 ? 'Stock IN' : 'Stock OUT'
         });
       }

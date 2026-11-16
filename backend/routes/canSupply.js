@@ -316,9 +316,10 @@ router.post('/', async (req, res) => {
       expectedReturnDate
     } = req.body;
 
+    let cleanSupplyType = (supplyType === 'Virupakshi Can') ? 'VK Can' : supplyType;
     if (!customerId) throw new Error('Customer ID is required.');
     if (!transactionDate) throw new Error('Transaction date is required.');
-    if (!supplyType || !['VK Can', 'RK Can', 'Function Can', 'Others'].includes(supplyType)) {
+    if (!cleanSupplyType || !['VK Can', 'RK Can', 'Function Can', 'Others'].includes(cleanSupplyType)) {
       throw new Error('Invalid Supply Type.');
     }
 
@@ -336,6 +337,13 @@ router.post('/', async (req, res) => {
           quantity: qty
         });
       }
+    } else if (req.body.product && req.body.quantity) {
+      const qty = parseInt(req.body.quantity, 10);
+      if (isNaN(qty) || qty <= 0) throw new Error('Quantity must be greater than 0.');
+      parsedItems.push({
+        product: req.body.product,
+        quantity: qty
+      });
     } else {
       throw new Error('Supply items list is required.');
     }
@@ -348,11 +356,11 @@ router.post('/', async (req, res) => {
     if (totalCanQty > 0) {
       const [[{ production }]] = await connection.query(
         `SELECT COALESCE(SUM(empty_cans), 0) AS production FROM can_factory_stock WHERE entry_type = 'PRODUCTION' AND can_type = ?`,
-        [supplyType]
+        [cleanSupplyType]
       );
       const [[{ supplies }]] = await connection.query(
         `SELECT COALESCE(SUM(quantity), 0) AS supplies FROM can_supply_transactions WHERE type = 'SUPPLY' AND product = '20 Ltr Can' AND supply_type = ?`,
-        [supplyType]
+        [cleanSupplyType]
       );
       const currentFullQty = Math.max(0, parseInt(production, 10) - parseInt(supplies, 10));
       if (totalCanQty > currentFullQty) {
@@ -389,13 +397,13 @@ router.post('/', async (req, res) => {
       await connection.query(insertQuery, [
         customerId,
         transactionDate,
-        supplyType,
+        cleanSupplyType,
         item.product,
         item.quantity,
         notes || null,
-        supplyType === 'Function Can' ? (functionName || null) : null,
-        supplyType === 'Function Can' ? (eventDate || null) : null,
-        supplyType === 'Function Can' ? (expectedReturnDate || null) : null,
+        cleanSupplyType === 'Function Can' ? (functionName || null) : null,
+        cleanSupplyType === 'Function Can' ? (eventDate || null) : null,
+        cleanSupplyType === 'Function Can' ? (expectedReturnDate || null) : null,
         user
       ]);
     }
@@ -1260,12 +1268,13 @@ router.get('/factory-stock/entries', async (req, res) => {
 router.post('/factory-stock', async (req, res) => {
   try {
     const { entryDate, entryType, canType, emptyCans, notes, createdBy } = req.body;
+    const cleanCanType = (canType === 'Virupakshi Can') ? 'VK Can' : canType;
 
     if (!entryDate) return res.status(400).json({ ok: false, error: 'Entry date is required.' });
     if (!['OPENING', 'PRODUCTION'].includes(entryType)) {
       return res.status(400).json({ ok: false, error: 'Invalid entry type. Must be OPENING or PRODUCTION.' });
     }
-    if (!['VK Can', 'RK Can', 'Function Can', 'Others', 'Dispenser'].includes(canType)) {
+    if (!['VK Can', 'RK Can', 'Function Can', 'Others', 'Dispenser'].includes(cleanCanType)) {
       return res.status(400).json({ ok: false, error: 'Invalid can type.' });
     }
     const qty = parseInt(emptyCans, 10);
@@ -1273,7 +1282,7 @@ router.post('/factory-stock', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Quantity must be greater than 0.' });
     }
 
-    if (entryType === 'PRODUCTION' && canType === 'Dispenser') {
+    if (entryType === 'PRODUCTION' && cleanCanType === 'Dispenser') {
       return res.status(400).json({ ok: false, error: 'Dispensers are not linked to production.' });
     }
 
@@ -1281,15 +1290,15 @@ router.post('/factory-stock', async (req, res) => {
     if (entryType === 'PRODUCTION') {
       const [[{ opening }]] = await pool.query(
         `SELECT COALESCE(SUM(empty_cans), 0) AS opening FROM can_factory_stock WHERE entry_type = 'OPENING' AND can_type = ?`,
-        [canType]
+        [cleanCanType]
       );
       const [[{ production }]] = await pool.query(
         `SELECT COALESCE(SUM(empty_cans), 0) AS production FROM can_factory_stock WHERE entry_type = 'PRODUCTION' AND can_type = ?`,
-        [canType]
+        [cleanCanType]
       );
       const [[{ returns }]] = await pool.query(
         `SELECT COALESCE(SUM(quantity), 0) AS returns FROM can_supply_transactions WHERE type = 'RETURN' AND product = '20 Ltr Can' AND supply_type = ?`,
-        [canType]
+        [cleanCanType]
       );
 
       const currentEmptyQty = Math.max(0, parseInt(opening, 10) - parseInt(production, 10) + parseInt(returns, 10));
@@ -1301,7 +1310,7 @@ router.post('/factory-stock', async (req, res) => {
     const [result] = await pool.query(`
       INSERT INTO can_factory_stock (entry_date, entry_type, can_type, empty_cans, notes, created_by)
       VALUES (?, ?, ?, ?, ?, ?)
-    `, [entryDate, entryType, canType, qty, notes || null, createdBy || 'system']);
+    `, [entryDate, entryType, cleanCanType, qty, notes || null, createdBy || 'system']);
 
     res.json({ ok: true, id: result.insertId, message: `${entryType} entry recorded successfully.` });
   } catch (error) {

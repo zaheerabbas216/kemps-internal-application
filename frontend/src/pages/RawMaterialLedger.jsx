@@ -1,10 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import TablePagination, { getDensityClass } from '../components/common/TablePagination';
 
-const RawMaterialLedger = () => {
+const RawMaterialLedger = ({ mode }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isBagsMode = mode === 'BAGS' || location.pathname.includes('-bags');
+  const isPcsMode = !isBagsMode;
 
   // Date state (default to today in IST)
   const getTodayISTStr = () => {
@@ -132,10 +136,16 @@ const RawMaterialLedger = () => {
     setRefreshing(false);
   };
 
+  // Filter items strictly for this mode (PCS vs BAG/BOX/ROLLS)
+  const filteredLedgerItems = (ledgerData.items || []).filter(item => {
+    if (isPcsMode) return item.unit === 'PCS';
+    return item.unit !== 'PCS';
+  });
+
   // Get unique category names for the category dropdown
   const getUniqueCategories = () => {
     const cats = new Set();
-    (ledgerData.items || []).forEach(item => {
+    filteredLedgerItems.forEach(item => {
       if (item.category_name) {
         cats.add(item.category_name.toUpperCase());
       }
@@ -146,11 +156,10 @@ const RawMaterialLedger = () => {
   // Group items by category for rendering (filtered by Category & Sub Product)
   const getGroupedItems = () => {
     const groups = {};
-    const items = ledgerData.items || [];
     const subQuery = searchSubProduct.trim().toLowerCase();
     const selCat = selectedCategory.trim().toUpperCase();
 
-    items.forEach(item => {
+    filteredLedgerItems.forEach(item => {
       const itemCat = item.category_name.toUpperCase();
       const matchCat = selCat === 'ALL' || itemCat === selCat;
       const matchSub = !subQuery || 
@@ -177,7 +186,7 @@ const RawMaterialLedger = () => {
   const handleStartEditOpening = () => {
     setOpeningError('');
     const initialStocks = {};
-    (ledgerData.items || []).forEach(item => {
+    filteredLedgerItems.forEach(item => {
       initialStocks[`${item.raw_material_id}-${item.unit}`] = item.opening_stock ?? 0;
     });
     setOpeningStocks(initialStocks);
@@ -186,28 +195,10 @@ const RawMaterialLedger = () => {
 
   const handleStockChange = (item, value) => {
     const key = `${item.raw_material_id}-${item.unit}`;
-    setOpeningStocks(prev => {
-      const next = { ...prev, [key]: value };
-      
-      // Synchronize preforms if category is Preforms
-      if (item.category_name.toLowerCase() === 'preforms') {
-        const weight = parseFloat(item.sub_product_name) || 0;
-        if (weight > 0) {
-          const numValue = parseFloat(value) || 0;
-          if (item.unit === 'BAGS') {
-            const pcsKey = `${item.raw_material_id}-PCS`;
-            const calculatedPcs = (numValue * 25000) / weight;
-            next[pcsKey] = parseFloat(calculatedPcs.toFixed(2)).toString();
-          } else if (item.unit === 'PCS') {
-            const bagsKey = `${item.raw_material_id}-BAGS`;
-            const calculatedBags = (numValue * weight) / 25000;
-            next[bagsKey] = parseFloat(calculatedBags.toFixed(2)).toString();
-          }
-        }
-      }
-      
-      return next;
-    });
+    setOpeningStocks(prev => ({
+      ...prev,
+      [key]: value
+    }));
   };
 
   const handleSaveOpening = async (e) => {
@@ -220,7 +211,7 @@ const RawMaterialLedger = () => {
 
     setSavingOpening(true);
     try {
-      const items = (ledgerData.items || []).map(item => {
+      const items = filteredLedgerItems.map(item => {
         const key = `${item.raw_material_id}-${item.unit}`;
         const val = openingStocks[key];
         return {
@@ -316,13 +307,13 @@ const RawMaterialLedger = () => {
     return { opening, stockIn, stockOut, closing };
   };
 
-  // Helper: calculate grand totals for table
+  // Helper: calculate grand totals for table (strictly for current ledger unit type)
   const calculateGrandTotals = () => {
     let opening = 0;
     let stockIn = 0;
     let stockOut = 0;
     let closing = 0;
-    (ledgerData.items || []).forEach(item => {
+    filteredLedgerItems.forEach(item => {
       opening += item.opening_stock || 0;
       stockIn += item.stock_in || 0;
       stockOut += item.stock_out || 0;
@@ -351,10 +342,12 @@ const RawMaterialLedger = () => {
           </button>
           <div>
             <h1 className="text-2xl font-black text-slate-800 tracking-tight uppercase">
-              RAW MATERIAL LEDGER
+              {isPcsMode ? 'RAW MATERIAL LEDGER (IN PCS)' : 'RAW MATERIAL LEDGER (BAG/BOX/ROLLS)'}
             </h1>
             <p className="text-slate-500 text-xs font-semibold mt-0.5">
-              Daily live stock tracking &bull; Closes automatically at midnight (12:00 AM)
+              {isPcsMode 
+                ? 'Daily live stock tracking in PCS • Closes automatically at midnight (12:00 AM)'
+                : 'Daily live packaging stock tracking (BAGS, BOX, ROLLS) • Closes automatically at midnight (12:00 AM)'}
             </p>
           </div>
         </div>
@@ -543,20 +536,22 @@ const RawMaterialLedger = () => {
                   Total Categories
                 </p>
                 <h3 className="text-lg font-extrabold text-slate-800 mt-1">
-                  {ledgerData.summary?.totalCategories || 0}
+                  {uniqueCategories.length}
                 </h3>
               </div>
               <div className="text-xl">🗂️</div>
             </div>
 
-            {/* Total Stock Value */}
+            {/* Total Stock Value or Opening Stock */}
             <div className="card-premium flex items-center justify-between p-5">
               <div>
                 <p className="text-[10px] font-black text-slate-450 uppercase tracking-widest">
-                  Opening Value
+                  {isPcsMode ? 'Opening Value' : 'Total Opening'}
                 </p>
                 <h3 className="text-lg font-extrabold text-slate-800 mt-1">
-                  ₹{(ledgerData.summary?.totalRawMaterialValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {isPcsMode 
+                    ? `₹${(ledgerData.summary?.totalRawMaterialValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                    : grandTotals.opening.toLocaleString('en-IN')}
                 </h3>
               </div>
               <div className="text-xl">💰</div>
@@ -569,7 +564,7 @@ const RawMaterialLedger = () => {
                   Total Stock IN
                 </p>
                 <h3 className="text-lg font-extrabold text-emerald-600 mt-1">
-                  +{(ledgerData.summary?.totalStockInToday || 0).toLocaleString('en-IN')}
+                  +{grandTotals.stockIn.toLocaleString('en-IN')}
                 </h3>
               </div>
               <div className="text-xl text-emerald-500">📈</div>
@@ -582,41 +577,45 @@ const RawMaterialLedger = () => {
                   Total Stock OUT
                 </p>
                 <h3 className="text-lg font-extrabold text-rose-500 mt-1">
-                  -{(ledgerData.summary?.totalStockOutToday || 0).toLocaleString('en-IN')}
+                  -{grandTotals.stockOut.toLocaleString('en-IN')}
                 </h3>
               </div>
               <div className="text-xl text-rose-500">📉</div>
             </div>
 
-            {/* Closing Value */}
+            {/* Closing Value or Total Closing */}
             <div className="card-premium flex flex-col justify-between p-4 relative group hover:border-blue-300 transition-all shadow-sm">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-[10px] font-black text-slate-450 uppercase tracking-widest">
-                    Closing Value
+                    {isPcsMode ? 'Closing Value' : 'Total Closing'}
                   </p>
                   <h3 className="text-lg font-extrabold text-[#0066cc] mt-1">
-                    ₹{(ledgerData.summary?.closingStockValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {isPcsMode 
+                      ? `₹${(ledgerData.summary?.closingStockValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : grandTotals.closing.toLocaleString('en-IN')}
                   </h3>
                 </div>
                 <div className="text-xl">🏦</div>
               </div>
-              <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400">Rate × Qty</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setValSearch('');
-                    setValCategory('ALL');
-                    setValOnlyWithStock(true);
-                    setIsValuationOpen(true);
-                  }}
-                  className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 rounded-lg text-[10px] font-extrabold transition-all flex items-center gap-1 shadow-xs hover:scale-105 active:scale-95 cursor-pointer"
-                  title="View calculation breakdown"
-                >
-                  <span>👁️</span> View
-                </button>
-              </div>
+              {isPcsMode && (
+                <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-400">Rate × Qty</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setValSearch('');
+                      setValCategory('ALL');
+                      setValOnlyWithStock(true);
+                      setIsValuationOpen(true);
+                    }}
+                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 rounded-lg text-[10px] font-extrabold transition-all flex items-center gap-1 shadow-xs hover:scale-105 active:scale-95 cursor-pointer"
+                    title="View calculation breakdown"
+                  >
+                    <span>👁️</span> View
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

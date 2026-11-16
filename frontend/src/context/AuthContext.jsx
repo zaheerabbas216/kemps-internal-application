@@ -110,6 +110,7 @@ export const MODULE_PARENT_MAP = {
   'timer-dashboard': 'timer',
   'timer-history': 'timer',
   'raw-material-history': 'raw-material-ledger',
+  'rm-deductions': 'raw-material-ledger',
 
   // Warehouse
   'loading-active': 'loading',
@@ -160,6 +161,9 @@ export const ROUTE_MODULE_MAP = [
   { path: '/accounts-ledger', module: 'accounts-ledger' },
   { path: '/cash-ledger', module: 'cash-ledger' },
   { path: '/raw-material-ledger', module: 'raw-material-ledger' },
+  { path: '/raw-material-ledger-pcs', module: 'raw-material-ledger' },
+  { path: '/raw-material-ledger-bags', module: 'raw-material-ledger' },
+  { path: '/rm-deduction', module: 'rm-deductions' },
   { path: '/goods-ledger', module: 'goods-ledger' },
   { path: '/distribution-order', module: 'distribution-order' },
   { path: '/can-deposit', module: 'can-deposit' },
